@@ -182,7 +182,7 @@ else:
 
 # %% TO BE MODIFIED
 # threshold on fit_quality: deviance per pixel (~1 for a good fit), or the final loss for files without deviance
-quality_thresh = 2.0 if deviance is not None else 1500
+quality_thresh = 1.4 if deviance is not None else 1500
 mask1 = (fit_quality<quality_thresh) & (delta<150) & (delta>50) & (N_photons>50) & (N_photons<10000) & (z<2000) & (z>0) #& (eta>30) & (eta<150)
 #mask1 = (delta<150) & (delta>60)
 #%% mask selection
@@ -666,7 +666,7 @@ ax[1,3].text(0, 0.95, f'{len(stdx)} molecules on > 1 frame\n\n{"":16s}{"pooled":
 plt.tight_layout()
 plt.show()
 #%% select new filter
-mask1 = (fit_quality<quality_thresh) & (z<1500) & (z>0) & (delta<150) &  (delta>50) & (N_photons>50) & (N_photons<10000)
+mask1 = (fit_quality<quality_thresh) & (z<1500) & (z>0) & (delta<150) &  (delta>50) & (N_photons>600) & (N_photons<10000)
 #%% select mask
 %matplotlib qt
 plt.rcParams['figure.figsize'] = [10,10]
@@ -693,7 +693,7 @@ plt.show()
 
 
 #%% SIZE OF THE SCATTER POINTS
-s = 0.1
+s = 0.01
 #%% plot of the localisations, white on black, no colour coding
 plt.rcParams.update({'font.size': 15})
 fig, ax = plt.subplots(figsize=(6, 6))
@@ -1035,7 +1035,7 @@ plt.show()
 # Run it after the correction doublons cell: the same molecule seen on several frames would look like local order.
 sys.path.append('/mnt/c/Users/Amaury/Documents/GitHub/bio_data_analysis')
 from analyse_SMOLM_noyau_simu_functions import orientation_planarity, local_planarity, cart2sph
-planarity_scales = [200., 400.]  # nm, radius of the neighbourhood
+planarity_scales = [100., 300.]  # nm, radius of the neighbourhood
 min_neighbors = 10
 block_xy, block_z = 1000., 250.  # nm, blocks of the second shuffle
 P_name = 'P'  # local measure shown: 'P2' = 1 - l3 (2/3 isotropic, 1 planar) or 'P' = 1 - l3/l1 (0 isotropic, 1 planar)
@@ -1043,12 +1043,45 @@ P_index, P_floor = {'P': (0, 0.), 'P2': (1, 2/3)}[P_name] # output of local_plan
 # colours of the maps: turbo (blue -> red, not the hsv of rho), stretched so that it changes colour quickly around
 # the median of the local P of each map (green): P_low_percentile -> median blue -> green, median -> 1 green -> red
 P_low_percentile = 2
+# excluding_doublons: the linking of the correction doublons cell only joins frames at most max_gap apart, a molecule
+# that blinks (mEOS) is still seen several times at the same place: its repeated (rho, eta) look like local order, and
+# the shuffles break the copies apart (the null then has more independent orientations than the data).
+# True: the localisations closer than doublon_xy in xy AND doublon_z in z (whatever the frame, chained: friends of
+# friends) are taken as one molecule: mean position, mean axis of their orientations (eigenvector of the largest
+# eigenvalue of their orientation tensor). Global P, local P and the shuffles are then computed on the molecules.
+# Two molecules closer than that are merged too (conservative). False: all the localisations (as before)
+excluding_doublons = True
+doublon_xy, doublon_z = 40., 70.  # nm (link_xy, link_z of the correction doublons cell)
 
 sel_p = mask & np.isfinite(x) & np.isfinite(rho) & np.isfinite(eta)
 xp, yp, zp, rhop, etap = x[sel_p], y[sel_p], z[sel_p], rho[sel_p] % 180, eta[sel_p]
+n_loc = len(xp)
+if excluding_doublons:
+    from scipy.spatial import cKDTree
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    pairs = cKDTree(np.column_stack((xp, yp, zp*doublon_xy/doublon_z))).query_pairs(doublon_xy*np.sqrt(2), output_type='ndarray')
+    pairs = pairs[(np.hypot(xp[pairs[:, 0]] - xp[pairs[:, 1]], yp[pairs[:, 0]] - yp[pairs[:, 1]]) < doublon_xy)
+                  & (np.abs(zp[pairs[:, 0]] - zp[pairs[:, 1]]) < doublon_z)]
+    n_mol, mol = connected_components(coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n_loc, n_loc)), directed=False)
+    size = np.bincount(mol)
+    r_, e_ = np.deg2rad(rhop), np.deg2rad(etap)
+    vec = np.column_stack((np.sin(e_)*np.cos(r_), np.sin(e_)*np.sin(r_), np.cos(e_)))
+    T_mol = np.zeros((n_mol, 3, 3)); np.add.at(T_mol, mol, vec[:, :, None]*vec[:, None, :])
+    axis_mol = np.linalg.eigh(T_mol)[1][:, :, -1]  # mean axis of each molecule
+    axis_mol[axis_mol[:, 1] < 0] *= -1  # axial: y >= 0 -> rho in [0, 180], eta in [0, 180]
+    rhop = np.rad2deg(np.arctan2(axis_mol[:, 1], axis_mol[:, 0])) % 180
+    etap = np.rad2deg(np.arccos(np.clip(axis_mol[:, 2], -1, 1)))
+    xp, yp, zp = (np.bincount(mol, weights=a)/size for a in (xp, yp, zp))
+    print(f'excluding doublons: {n_loc} localisations -> {n_mol} molecules (< {doublon_xy:.0f} nm in xy and < {doublon_z:.0f} nm '
+          f'in z, any frame); localisations per molecule: mean {size.mean():.2f}, max {size.max()}, '
+          f'{np.sum(size[size > 1])/n_loc*100:.0f} % of the localisations in molecules of 2 or more, '
+          f'{np.sum(size[size > 10])/n_loc*100:.1f} % in molecules of more than 10 (chaining?)')
+doublons_text = (f', {n_loc} localisations -> {len(xp)} molecules (doublons < {doublon_xy:.0f} nm in xy and < {doublon_z:.0f} nm in z merged)'
+                 if excluding_doublons else f', {n_loc} localisations (all)')
 P_g, P2_g, normal_g, ev_g, _ = orientation_planarity(rhop, etap, verbose=False)
 normal_eta, normal_rho = np.rad2deg(cart2sph(*normal_g))
-print(f'{sel_p.sum()} localisations; global planarity P {P_g:.3f}, P2 {P2_g:.3f}, eigenvalues {np.round(ev_g, 3)}; '
+print(f'{len(xp)} points; global planarity P {P_g:.3f}, P2 {P2_g:.3f}, eigenvalues {np.round(ev_g, 3)}; '
       f'normal eta {normal_eta:.0f}, rho {normal_rho:.0f} deg')
 
 rng = np.random.default_rng(0)
@@ -1068,12 +1101,12 @@ for scale in planarity_scales:
         P_local[scale].append(local_planarity(xp, yp, zp, eta_, rho_, scale=scale, min_neighbors=min_neighbors)[P_index])
     Pd, Ps, Pb = P_local[scale]
     ok = np.isfinite(Pd)
-    print(f'local {P_name}, {scale:.0f} nm: {ok.sum()} points with >= {min_neighbors} neighbours, median {np.median(Pd[ok]):.3f}; '
+    print(f'local {P_name}, {scale:.0f} nm{doublons_text}: {ok.sum()} points with >= {min_neighbors} neighbours, median {np.median(Pd[ok]):.3f}; '
           f'shuffled in mask {np.median(Ps[ok]):.3f} (above its 95th percentile {np.mean(Pd[ok] > np.percentile(Ps[ok], 95)):.3f}), '
           f'shuffled in blocks {np.median(Pb[ok]):.3f} (above its 95th percentile {np.mean(Pd[ok] > np.percentile(Pb[ok], 95)):.3f})')
 
 plt.rcParams.update({'font.size': 11})
-fig, ax = plt.subplots(len(planarity_scales), 2, figsize=(12, 7), squeeze=False)
+fig, ax = plt.subplots(len(planarity_scales), 2, figsize=(18, 10), squeeze=False)
 for row, scale in enumerate(planarity_scales):
     Pd, Ps, Pb = P_local[scale]
     ok = np.isfinite(Pd)
@@ -1095,7 +1128,7 @@ for row, scale in enumerate(planarity_scales):
     a.set(xlabel=f'local {P_name}', ylabel='density', title=f'{ok.sum()} points with >= {min_neighbors} neighbours')
     a.axvline(P_centre, color='gray', lw=0.8, label=f'median {P_centre:.2f} (green on the map)')
     a.legend(fontsize=8, loc='best')
-fig.suptitle(f'{sel_p.sum()} localisations, global P {P_g:.3f}, P2 {P2_g:.3f}, normal $\\eta$ {normal_eta:.0f}°, $\\rho$ {normal_rho:.0f}°')
+fig.suptitle(f'{len(xp)} points, global P {P_g:.3f}, P2 {P2_g:.3f}, normal $\\eta$ {normal_eta:.0f}°, $\\rho$ {normal_rho:.0f}°\n{doublons_text[2:]}')
 plt.tight_layout()
 plt.show()
 #%% bead fit
@@ -1463,7 +1496,7 @@ print(f"Explained variance: {eigenvalues/eigenvalues.sum()*100}")
 mask_before_pca_lasso = mask.copy()
 plt.rcParams['figure.figsize'] = [7, 4]
 fig, ax = plt.subplots()
-ax.scatter(w[:,0]/1000, z[mask]/1000, s=1, c=frame[mask], cmap='coolwarm')
+ax.scatter(w[:,0]/1000, z[mask]/1000, s=1, c=eta[mask], cmap=cmap)
 ax.set_xlabel('PCA axis ($\\mu$m)')
 ax.set_ylabel('z ($\\mu$m)')
 ax.set_title('circle the points to keep')
@@ -1480,6 +1513,7 @@ def onselect_pca(verts):
 
 lasso_pca = LassoSelector(ax, onselect_pca)
 plt.show()
+
 
 # %% orientation of filaments
 from scipy import stats
@@ -1586,6 +1620,7 @@ for label in ax1.get_yticklabels():
 ax1.set_thetagrids(np.arange(0, 360, 60), labels=[f"{d}°" for d in np.arange(0, 360, 60)])
 ax1.set_ylabel("Count", labelpad=25)
 ax1.legend(loc='upper center', bbox_to_anchor=(0.5, -0.12), fontsize=9)
+
 
 # %% orientation of filaments, compact: z along the PCA axis (equal scales) and polar histogram of eta
 # same computations as the cell above (to run after it or after the pca cell). The legend of the slopes is placed

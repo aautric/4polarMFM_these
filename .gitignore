@@ -14,3 +14,5 @@ SGD_aberrations.py
 SGD_aberrations_claude.py
 aberrations_beads.py
 notebooks_experimental_SLB_1um_janvier_2026/aberrations.ipynb
+# figures saved from the interactive sessions (2026-11-17, user): all svg ignored
+*.svg
