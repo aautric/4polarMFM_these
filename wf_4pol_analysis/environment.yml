@@ -1,0 +1,13 @@
+# Minimal environment for wf_4pol_analysis.py (2026-12-04; versions of env_linux where it was tested)
+#   conda env create -f environment.yml
+#   conda activate wf_4pol
+#   python wf_4pol_analysis.py
+name: wf_4pol
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - numpy=1.26
+  - matplotlib=3.7
+  - tifffile
+  - tk          # file selection window (tkinter)

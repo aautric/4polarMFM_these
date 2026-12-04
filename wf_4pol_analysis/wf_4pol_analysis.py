@@ -11,7 +11,8 @@ the file"). Same processing as the analysis of 2026_11_18_RPE1_on_substrat (D:\\
     4. figure: wf (asinh stretch K) | rho (hsv wheel, brightness = wf) | delta (viridis 120-180, brightness = wf);
        in the rho and delta panels the pixels with delta >= DCUT (almost unpolarised) are black.
 
-usage (python of the environment, e.g. /home/amaury/exit/envs/env_linux/bin/python):
+usage (python of env_linux, or of the minimal environment of environment.yml in this folder:
+conda env create -f environment.yml; conda activate wf_4pol):
     python wf_4pol_analysis.py                 -> a window opens: select the frames (Ctrl+A in the reconstruction folder)
     python wf_4pol_analysis.py <tif> [<tif> ...] -> no window
 Output: wf_4pol_<first>-<last>.png in the folder of the first selected file (nothing is overwritten: _2, _3, ... added).
