@@ -17,6 +17,7 @@ removal, so it can be read or restored from the last commit that has it, `6e07c7
 | notebooks_plot_simu_stage/ | 7 | a01a51e (2026-08-10) | plots of the internship simulations |
 | old_stuff_1st_year/ | 54 | 585dfd4 (2026-11-05) | first-year code |
 | analysis/ | 6 | f0a5aa3 (2026-11-13) | Claude's analysis scripts (psf_6channels, registration_projections, slb_bias_polar_fit); removed 2026-11-13 (user), kept in D:\AMAURY\analysis_claude\ (restore with git checkout f0a5aa3 -- analysis) |
+| aberrationSGD_with_z_offset.py | 1 | 0d12ed2 (2026-12-04) | copy of SGD_aberrations_claude.py with a free lateral offset of the channels vs the stage z (test of 2026-11-10, run 2026_11_04_RPE1_phall_AF568/2026-11-10_beads_z_offset); removed 2026-12-04 (user), when SGD_aberrations_claude.py (removed in fb633a7, used for the FOV aberration model fov_model_2026-11-04_psif.npz) was restored in main |
 
 Not in git (never committed, .gitignore): 23 Jupyter autosave copies (.ipynb_checkpoints) and .pyc files inside these
 folders, in the main checkout only.
