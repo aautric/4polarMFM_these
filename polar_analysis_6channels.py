@@ -227,7 +227,7 @@ phi_list_new = [
 ] #en unité de lambda
 
 # True: new plate (AQWP05M-580), False: old plate (table above)
-new_waveplate = True
+new_waveplate = False
 lbda_list, phi_list = (lbda_list_new, phi_list_new) if new_waveplate else (lbda_list_old, phi_list_old)
 
 #%% functions
