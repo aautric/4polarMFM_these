@@ -5,7 +5,7 @@ import numpy as np
 from PyQt5 import QtCore, QtWidgets
 from matplotlib.colors import LogNorm
 from .main_window import Tab
-from .widgets import MplCanvas, PathEdit, Worker, error, message
+from .widgets import MplCanvas, PathEdit, Worker, error, message, HelpButton, with_help, DATA_START
 from core import calibration as cal
 
 TIF = 'OME tif (*.ome.tif *.tif);;All files (*)'
@@ -25,41 +25,43 @@ class CalibrationTab(Tab):
         row = QtWidgets.QHBoxLayout()
         b = QtWidgets.QPushButton('Add...'); b.clicked.connect(self.add_beads); row.addWidget(b)
         b = QtWidgets.QPushButton('Remove'); b.clicked.connect(self.remove_bead); row.addWidget(b)
+        row.addWidget(HelpButton('cal_beads'))
         g.addLayout(row)
         row = QtWidgets.QHBoxLayout()
         row.addWidget(QtWidgets.QLabel('first frames of each bead stack left out'))
         self.drop_spin = QtWidgets.QSpinBox(); self.drop_spin.setRange(0, 50); row.addWidget(self.drop_spin)
+        row.addWidget(HelpButton('cal_drop'))
         self.drop_spin.setToolTip('0 = calibration() of the script. 2026-11-04: 1 (frame 0 taken before the stage moved, '
                                   'wrong delta z for that file)')
         g.addLayout(row)
         g.addWidget(QtWidgets.QLabel('White lamp file (no polariser):'))
         self.lamp_edit = PathEdit('file', TIF); g.addWidget(self.lamp_edit)
         b = QtWidgets.QPushButton('1. Load the files and detect the channels'); b.clicked.connect(self.load_files)
-        g.addWidget(b)
+        g.addWidget(with_help(b, 'cal_load'))
         # beads
         g = self.group('Beads (reference channel, log scale)')
         self.bead_combo = QtWidgets.QComboBox(); self.bead_combo.currentIndexChanged.connect(self.show_bead_view)
         g.addWidget(self.bead_combo)
         g.addWidget(QtWidgets.QLabel('Left click: add a bead, right click: remove the nearest.\n'
                                      'Click isolated beads spread over the field, in each file.'))
-        self.click_label = QtWidgets.QLabel('0 beads'); g.addWidget(self.click_label)
-        b = QtWidgets.QPushButton('Clear the beads of this file'); b.clicked.connect(self.clear_clicks); g.addWidget(b)
-        b = QtWidgets.QPushButton('2. Compute the calibration'); b.clicked.connect(self.compute); g.addWidget(b)
+        self.click_label = QtWidgets.QLabel('0 beads'); g.addWidget(with_help(self.click_label, 'cal_clicks'))
+        b = QtWidgets.QPushButton('Clear the beads of this file'); b.clicked.connect(self.clear_clicks); g.addWidget(with_help(b, 'cal_clear'))
+        b = QtWidgets.QPushButton('2. Compute the calibration'); b.clicked.connect(self.compute); g.addWidget(with_help(b, 'cal_compute'))
         self.result_label = QtWidgets.QLabel(''); self.result_label.setWordWrap(True); g.addWidget(self.result_label)
         # save
         g = self.group('Save')
         g.addWidget(QtWidgets.QLabel('Folder of calibration.npz (default: as the script, 4 levels above the first bead file):'))
         self.out_edit = PathEdit('dir'); g.addWidget(self.out_edit)
-        self.reg_check = QtWidgets.QCheckBox('also measure registration_z (slow, as calibration())'); self.reg_check.setChecked(True)
-        g.addWidget(self.reg_check)
-        b = QtWidgets.QPushButton('3. Save calibration.npz'); b.clicked.connect(self.save); g.addWidget(b)
+        self.reg_check = QtWidgets.QCheckBox('also measure registration_z (slow)'); self.reg_check.setChecked(True)
+        g.addWidget(with_help(self.reg_check, 'cal_registration'))
+        b = QtWidgets.QPushButton('3. Save calibration.npz'); b.clicked.connect(self.save); g.addWidget(with_help(b, 'cal_save'))
         # check
         g = self.group('Check a calibration (overlay of the channels)')
         g.addWidget(QtWidgets.QLabel('calibration.npz:'))
         self.check_cal = PathEdit('file', 'Calibration (*.npz)'); g.addWidget(self.check_cal)
         g.addWidget(QtWidgets.QLabel('Bead (or any) ome.tif, maximum projection shown:'))
         self.check_file = PathEdit('file', TIF); g.addWidget(self.check_file)
-        b = QtWidgets.QPushButton('Show the overlay'); b.clicked.connect(self.check); g.addWidget(b)
+        b = QtWidgets.QPushButton('Show the overlay'); b.clicked.connect(self.check); g.addWidget(with_help(b, 'cal_check'))
         self.controls_layout.addStretch()
         # display
         self.canvas = MplCanvas()
@@ -69,7 +71,7 @@ class CalibrationTab(Tab):
 
     # ------------------------------------------------------------ files
     def add_beads(self):
-        files, _ = QtWidgets.QFileDialog.getOpenFileNames(self, 'Bead z-stacks', '/mnt/d/AMAURY/DATA', TIF)
+        files, _ = QtWidgets.QFileDialog.getOpenFileNames(self, 'Bead z-stacks', DATA_START, TIF)
         for f in files:
             if not self.bead_list.findItems(f, QtCore.Qt.MatchExactly):
                 self.bead_list.addItem(f)

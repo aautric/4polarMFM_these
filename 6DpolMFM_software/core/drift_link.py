@@ -19,7 +19,7 @@ import numpy as np, pandas as pd
 import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
 
 f = Path(sys.argv[1]); title = sys.argv[2]
-src = (Path(__file__).resolve().parents[2] / 'analyse_SGD.py').read_text()
+src = (Path(__file__).resolve().parents[2] / 'analyse_SGD.py').read_text(encoding='utf-8')
 def cell(start, end):
     i = src.index(start); j = src.index(end, i)
     return src[i:j]
@@ -97,4 +97,4 @@ lk = pd.DataFrame({'frame': r[8], 'x': r[0], 'y': r[1], 'z': r[2], 'rho': r[3], 
                    'N_photon': r[6], 'score': r[7], 'deviance': cols['deviance']})[keep_l]
 lk.to_csv(f'{stem}_drift_linked.csv', sep=';', index=False)
 log += f'\n{n_fit} fits -> {len(d)} good localisations (deviance < {DEV_MAX:g}, N > 200) -> {len(lk)} after linking'
-Path(f'{stem}_drift.txt').write_text(log + '\n'); print(log)
+Path(f'{stem}_drift.txt').write_text(log + '\n', encoding='utf-8'); print(log)

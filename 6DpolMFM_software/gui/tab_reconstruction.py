@@ -6,7 +6,7 @@ import tifffile
 from PyQt5 import QtCore, QtWidgets
 import matplotlib.patches as mpatches
 from .main_window import Tab
-from .widgets import MplCanvas, PathEdit, Worker, error, message, spin
+from .widgets import MplCanvas, PathEdit, Worker, error, message, spin, HelpButton, with_help
 from core import reconstruction as rec_mod, calibration as cal
 
 LABELS = ['plane 0, x', 'plane 0, y', 'plane 1, x', 'plane 1, y', 'plane 2, x', 'plane 2, y']  # ORDER of the frames
@@ -33,7 +33,7 @@ class ReconstructionTab(Tab):
         g.addWidget(QtWidgets.QLabel('RAW_DATA folder (image_Pos0*.ome.tif):'))
         self.raw_edit = PathEdit('dir'); self.raw_edit.changed.connect(self.raw_changed); g.addWidget(self.raw_edit)
         self.files_label = QtWidgets.QLabel(''); self.files_label.setWordWrap(True); g.addWidget(self.files_label)
-        b = QtWidgets.QPushButton('Count the frames'); b.clicked.connect(self.count); g.addWidget(b)
+        b = QtWidgets.QPushButton('Count the frames'); b.clicked.connect(self.count); g.addWidget(with_help(b, 'rec_count'))
         g.addWidget(QtWidgets.QLabel('calibration.npz:'))
         self.cal_edit = PathEdit('file', 'Calibration (*.npz)'); g.addWidget(self.cal_edit)
         self.session.calibration.connect(lambda p: self.cal_edit.setText(p) if not self.cal_edit.text() else None)
@@ -42,23 +42,24 @@ class ReconstructionTab(Tab):
         row = QtWidgets.QHBoxLayout(); row.addWidget(QtWidgets.QLabel('frame'))
         self.preview_frame = spin(1000, 0, 10_000_000); row.addWidget(self.preview_frame)
         b = QtWidgets.QPushButton('Preview'); b.clicked.connect(self.preview); row.addWidget(b)
+        row.addWidget(HelpButton('rec_preview'))
         g.addLayout(row)
         # run
         g = self.group('Run')
         self.out_label = QtWidgets.QLabel('output: <RAW_DATA>/reconstruction'); self.out_label.setWordWrap(True)
         g.addWidget(self.out_label)
-        self.copy_check = QtWidgets.QCheckBox('copy the calibration into <RAW_DATA>/calibr (read by the next steps)')
-        self.copy_check.setChecked(True); g.addWidget(self.copy_check)
+        self.copy_check = QtWidgets.QCheckBox('copy the calibration into <RAW_DATA>/calibr')
+        self.copy_check.setChecked(True); g.addWidget(with_help(self.copy_check, 'rec_copy'))
         row = QtWidgets.QHBoxLayout()
-        self.run_button = QtWidgets.QPushButton('Reconstruct'); self.run_button.clicked.connect(self.run); row.addWidget(self.run_button)
-        b = QtWidgets.QPushButton('Stop'); b.clicked.connect(self.stop); row.addWidget(b)
+        self.run_button = QtWidgets.QPushButton('Reconstruct'); self.run_button.clicked.connect(self.run); row.addWidget(self.run_button); row.addWidget(HelpButton('rec_run'))
+        b = QtWidgets.QPushButton('Stop'); b.clicked.connect(self.stop); row.addWidget(b); row.addWidget(HelpButton('rec_stop'))
         g.addLayout(row)
         self.progress = QtWidgets.QProgressBar(); g.addWidget(self.progress)
         # viewer
         g = self.group('Reconstructed frames')
         row = QtWidgets.QHBoxLayout(); row.addWidget(QtWidgets.QLabel('frame'))
         self.view_spin = spin(0, 0, 10_000_000); row.addWidget(self.view_spin)
-        b = QtWidgets.QPushButton('Show'); b.clicked.connect(self.show_frame); row.addWidget(b)
+        b = QtWidgets.QPushButton('Show'); b.clicked.connect(self.show_frame); row.addWidget(b); row.addWidget(HelpButton('rec_show'))
         g.addLayout(row)
         self.slider = QtWidgets.QSlider(QtCore.Qt.Horizontal); self.slider.setRange(0, 0)
         self.slider.sliderReleased.connect(lambda: (self.view_spin.setValue(self.slider.value()), self.show_frame()))

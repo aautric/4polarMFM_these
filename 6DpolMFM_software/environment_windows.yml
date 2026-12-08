@@ -1,0 +1,23 @@
+# python environment of the 6DpolMFM software on Windows: calibration, reconstruction, pre-localisation,
+# post-processing and analysis. NOT the fit: it needs jax on an NVIDIA GPU, which runs only on Linux / WSL
+# (environment_linux.yml); the Fit tab says so when Start is pressed.
+#   conda env create -f environment_windows.yml
+#   conda activate polmfm_software
+#   python 6DpolMFM_software\main.py        (from the root of the repository 4polarMFM_these)
+name: polmfm_software
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - numpy=1.26
+  - scipy=1.10
+  - matplotlib=3.7
+  - pandas=2.3
+  - seaborn=0.13
+  - tifffile=2025.5.10
+  - tqdm
+  - tk                        # tkinter: imported by the scripts of the repository
+  - pip
+  - pip:
+      - opencv-python==4.11.0.86
+      - PyQt5==5.15.11        # windows of the software

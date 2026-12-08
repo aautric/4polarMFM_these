@@ -1,5 +1,6 @@
 # widgets shared by the windows: matplotlib canvas, path selector, background worker (thread) and external process
 import io
+import os
 import sys
 import contextlib
 import traceback
@@ -7,6 +8,10 @@ from pathlib import Path
 from PyQt5 import QtCore, QtWidgets
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
+
+
+# first folder of the file dialogs: the data folder on WSL or Windows, else the home folder
+DATA_START = next((p for p in ('/mnt/d/AMAURY/DATA', 'D:/AMAURY/DATA') if Path(p).is_dir()), str(Path.home()))
 
 
 class MplCanvas(QtWidgets.QWidget):
@@ -26,11 +31,33 @@ class MplCanvas(QtWidgets.QWidget):
         self.canvas.draw_idle()
 
 
+class HelpButton(QtWidgets.QToolButton):
+    """small round '?' button: its text appears as a tooltip, and in a window when clicked. key: entry of HELP
+    (help_texts.py)"""
+    def __init__(self, key, parent=None):
+        super().__init__(parent)
+        from .help_texts import HELP
+        self.help = HELP[key]
+        self.setText('?'); self.setToolTip(self.help); self.setFixedSize(20, 20)
+        self.setCursor(QtCore.Qt.WhatsThisCursor)
+        self.setStyleSheet('QToolButton {border: 1px solid #7a8fa6; border-radius: 10px; color: #2f5d8a; '
+                           'font-weight: bold; background: #eef3f8;} QToolButton:hover {background: #d6e4f2;}')
+        self.clicked.connect(lambda: QtWidgets.QMessageBox.information(self, 'Help', self.help))
+
+
+def with_help(widget, key):
+    """the widget followed by its '?' button, in one row (to add to a layout instead of the widget)"""
+    box = QtWidgets.QWidget()
+    lay = QtWidgets.QHBoxLayout(box); lay.setContentsMargins(0, 0, 0, 0)
+    lay.addWidget(widget, 1); lay.addWidget(HelpButton(key))
+    return box
+
+
 class PathEdit(QtWidgets.QWidget):
     """line edit + 'Browse' button. mode: 'file', 'files', 'dir', 'save'"""
     changed = QtCore.pyqtSignal(str)
 
-    def __init__(self, mode='file', filter='All files (*)', start='/mnt/d/AMAURY/DATA', parent=None):
+    def __init__(self, mode='file', filter='All files (*)', start=DATA_START, parent=None):
         super().__init__(parent)
         self.mode, self.filter, self.start = mode, filter, start
         self.edit = QtWidgets.QLineEdit()
@@ -117,14 +144,15 @@ class Process(QtCore.QObject):
     def start(self, args, env=None, logfile=None, cwd=None):
         self.proc = QtCore.QProcess(self)
         self.proc.setProcessChannelMode(QtCore.QProcess.MergedChannels)
-        if env is not None:
-            e = QtCore.QProcessEnvironment()
-            for k, v in env.items():
-                e.insert(k, v)
-            self.proc.setProcessEnvironment(e)
+        env = dict(os.environ if env is None else env)
+        env.setdefault('PYTHONIOENCODING', 'utf-8')  # Windows: the output of the scripts is read as utf-8
+        e = QtCore.QProcessEnvironment()
+        for k, v in env.items():
+            e.insert(k, v)
+        self.proc.setProcessEnvironment(e)
         if cwd:
             self.proc.setWorkingDirectory(str(cwd))
-        self.logfile = open(logfile, 'a') if logfile else None
+        self.logfile = open(logfile, 'a', encoding='utf-8') if logfile else None
         self.proc.readyReadStandardOutput.connect(self._read)
         self.proc.finished.connect(self._finished)
         self.message.emit('$ ' + ' '.join(args))

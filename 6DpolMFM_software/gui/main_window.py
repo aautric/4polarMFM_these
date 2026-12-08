@@ -21,10 +21,11 @@ class Tab(QtWidgets.QWidget):
         self.controls = QtWidgets.QWidget()
         self.controls_layout = QtWidgets.QVBoxLayout(self.controls)
         scroll = QtWidgets.QScrollArea(); scroll.setWidgetResizable(True); scroll.setWidget(self.controls)
-        scroll.setMinimumWidth(470)
+        scroll.setMinimumWidth(500)
+        scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)  # the column follows the width of the window part
         self.display = QtWidgets.QWidget()
         self.display_layout = QtWidgets.QVBoxLayout(self.display); self.display_layout.setContentsMargins(0, 0, 0, 0)
-        split.addWidget(scroll); split.addWidget(self.display); split.setStretchFactor(1, 1); split.setSizes([500, 1100])
+        split.addWidget(scroll); split.addWidget(self.display); split.setStretchFactor(1, 1); split.setSizes([520, 1080])
         lay = QtWidgets.QVBoxLayout(self); lay.setContentsMargins(4, 4, 4, 4); lay.addWidget(split)
 
     def group(self, title):
@@ -63,7 +64,10 @@ class MainWindow(QtWidgets.QMainWindow):
         for name, cls in (('1 Calibration', CalibrationTab), ('2 Reconstruction', ReconstructionTab),
                           ('3 Pre-localisation', PrelocTab), ('4 Fit', FitTab),
                           ('5 Post-processing', PostProcessTab), ('6 Analysis', AnalysisTab)):
-            self.tabs.addTab(cls(self), name)
+            tab = cls(self)
+            for label in tab.controls.findChildren(QtWidgets.QLabel):  # long texts wrap instead of widening the column
+                label.setWordWrap(True)
+            self.tabs.addTab(tab, name)
         self.setCentralWidget(self.tabs)
         self.status = self.statusBar()
         self.log('6DpolMFM started')

@@ -4,7 +4,7 @@ from pathlib import Path
 from PyQt5 import QtWidgets
 import matplotlib.image as mpimg
 from .main_window import Tab
-from .widgets import MplCanvas, PathEdit, Process, Worker, error, message, spin
+from .widgets import MplCanvas, PathEdit, Process, Worker, error, message, spin, HelpButton, with_help
 from core import postprocess as pp
 from core.repo import data_overview
 
@@ -20,7 +20,7 @@ class PostProcessTab(Tab):
         g.addWidget(QtWidgets.QLabel('NPZ folder of the fit:'))
         self.npz_edit = PathEdit('dir'); self.npz_edit.changed.connect(self.npz_changed); g.addWidget(self.npz_edit)
         self.csv_label = QtWidgets.QLabel(''); self.csv_label.setWordWrap(True); g.addWidget(self.csv_label)
-        b = QtWidgets.QPushButton('Write the fit csv'); b.clicked.connect(self.make_csv); g.addWidget(b)
+        b = QtWidgets.QPushButton('Write the fit csv'); b.clicked.connect(self.make_csv); g.addWidget(with_help(b, 'pp_csv'))
         self.session.npz_folder.connect(self.npz_edit.setText)
         g = self.group('2. Drift correction + linking (drift_link.py)')
         g.addWidget(QtWidgets.QLabel('fit csv:'))
@@ -31,7 +31,7 @@ class PostProcessTab(Tab):
         self.z_check = QtWidgets.QCheckBox('also the z drift'); self.z_check.setChecked(True); form.addRow('', self.z_check)
         self.title_edit = QtWidgets.QLineEdit(); form.addRow('title', self.title_edit)
         g.addLayout(form)
-        b = QtWidgets.QPushButton('Drift correction + linking'); b.clicked.connect(self.drift); g.addWidget(b)
+        b = QtWidgets.QPushButton('Drift correction + linking'); b.clicked.connect(self.drift); g.addWidget(with_help(b, 'pp_drift'))
         self.drift_text = QtWidgets.QPlainTextEdit(); self.drift_text.setReadOnly(True); self.drift_text.setMaximumHeight(160)
         g.addWidget(self.drift_text)
         g = self.group('3. Summary figure (data_overview.py)')
@@ -40,9 +40,9 @@ class PostProcessTab(Tab):
         g.addWidget(QtWidgets.QLabel('output png:'))
         self.ov_png = PathEdit('save', 'png (*.png)'); g.addWidget(self.ov_png)
         self.ov_csv.changed.connect(lambda t: self.ov_png.setText(str(Path(t).parent / f'overview_{Path(t).stem}.png')) if t else None)
-        b = QtWidgets.QPushButton('Make the summary figure'); b.clicked.connect(self.overview); g.addWidget(b)
+        b = QtWidgets.QPushButton('Make the summary figure'); b.clicked.connect(self.overview); g.addWidget(with_help(b, 'pp_overview'))
         b = QtWidgets.QPushButton('Open this csv in 6 Analysis'); b.clicked.connect(lambda: self.session.csv.emit(self.ov_csv.text()))
-        g.addWidget(b)
+        g.addWidget(with_help(b, 'pp_open'))
         self.controls_layout.addStretch()
         self.canvas = MplCanvas(); self.display_layout.addWidget(self.canvas)
 

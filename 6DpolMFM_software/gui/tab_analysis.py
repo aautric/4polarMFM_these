@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from PyQt5 import QtWidgets
 from .main_window import Tab
-from .widgets import MplCanvas, PathEdit, Worker, error, message
+from .widgets import MplCanvas, PathEdit, Worker, error, message, HelpButton, with_help
 from core import analysis as an
 
 
@@ -20,7 +20,7 @@ class AnalysisTab(Tab):
         g = self.group('Data')
         g.addWidget(QtWidgets.QLabel('localisation csv (fit_*.csv or *_drift_linked.csv):'))
         self.csv_edit = PathEdit('file', 'csv (*.csv)'); g.addWidget(self.csv_edit)
-        b = QtWidgets.QPushButton('Load'); b.clicked.connect(self.load); g.addWidget(b)
+        b = QtWidgets.QPushButton('Load'); b.clicked.connect(self.load); g.addWidget(with_help(b, 'an_load'))
         self.info = QtWidgets.QLabel(''); self.info.setWordWrap(True); g.addWidget(self.info)
         self.session.csv.connect(lambda p: (self.csv_edit.setText(p), self.load()))
         g = self.group('Filters (empty = no cut)')
@@ -36,11 +36,11 @@ class AnalysisTab(Tab):
         self.size_edit = QtWidgets.QLineEdit(); self.size_edit.setPlaceholderText('auto (data_overview.py)')
         form.addRow('point size', self.size_edit)
         g.addLayout(form)
-        b = QtWidgets.QPushButton('Apply the filters and draw'); b.clicked.connect(self.draw); g.addWidget(b)
+        b = QtWidgets.QPushButton('Apply the filters and draw'); b.clicked.connect(self.draw); g.addWidget(with_help(b, 'an_draw'))
         self.summary = QtWidgets.QLabel(''); self.summary.setWordWrap(True); g.addWidget(self.summary)
         g = self.group('Export')
-        b = QtWidgets.QPushButton('Save the figure...'); b.clicked.connect(self.save_figure); g.addWidget(b)
-        b = QtWidgets.QPushButton('Save the filtered localisations (csv)...'); b.clicked.connect(self.save_csv); g.addWidget(b)
+        b = QtWidgets.QPushButton('Save the figure...'); b.clicked.connect(self.save_figure); g.addWidget(with_help(b, 'an_save_fig'))
+        b = QtWidgets.QPushButton('Save the filtered localisations (csv)...'); b.clicked.connect(self.save_csv); g.addWidget(with_help(b, 'an_save_csv'))
         g = self.group('Config of the run (header of a fit csv)')
         self.config = QtWidgets.QPlainTextEdit(); self.config.setReadOnly(True); self.config.setMaximumHeight(200)
         g.addWidget(self.config)
@@ -102,6 +102,6 @@ class AnalysisTab(Tab):
             if Path(p).resolve() == Path(self.csv_edit.text()).resolve():
                 error(self, 'This is the loaded csv: choose another name.'); return
             f = self.current_filters()
-            with open(p, 'w') as fh:
+            with open(p, 'w', encoding='utf-8') as fh:
                 fh.write(f'# filtered from {self.csv_edit.text()} ({an.filter_text(f, self.data)}) by 6DpolMFM\n')
             self.sel.to_csv(p, sep=';', index=False, mode='a'); self.log(f'{len(self.sel)} localisations saved: {p}')

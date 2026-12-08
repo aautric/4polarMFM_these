@@ -18,9 +18,18 @@ The software sits on top of the scripts of this repository. It imports them with
 /home/amaury/exit/envs/env_linux/bin/python 6DpolMFM_software/main.py
 ```
 
-This needs the python environment of the scripts (`env_linux`: PyQt5, matplotlib, numpy, scipy, opencv, tifffile,
-jax for the fit). On WSL the window opens through WSLg, with the Wayland plugin of Qt: the X11 (xcb) plugins need
-system libraries that are not installed (`main.py` chooses Wayland when `WAYLAND_DISPLAY` is set).
+Python environments (conda, from the root of the repository):
+- **Linux / WSL, all the tabs:** `conda env create -f 6DpolMFM_software/environment_linux.yml`. The fit needs an
+  NVIDIA GPU (jax with CUDA 12). `env_linux` of the analysis PC works too.
+- **Windows, all the tabs except the fit:** `conda env create -f 6DpolMFM_software/environment_windows.yml`, then
+  `python 6DpolMFM_software\main.py`. The fit needs jax on the GPU, which runs only on Linux / WSL; Start in the Fit
+  tab says so.
+
+On WSL the window opens through WSLg, with the Wayland plugin of Qt. The X11 (xcb) plugins need system libraries that
+are not installed; `main.py` chooses Wayland when `WAYLAND_DISPLAY` is set.
+
+Each button that needs an explanation has a small **?** next to it: hover for a tooltip, click for the full text.
+The texts are in `gui/help_texts.py`.
 
 ## The tabs
 
@@ -50,7 +59,9 @@ of a finished fit in tab 5, and the csv of tab 5 in tab 6.
 ## Files
 - `main.py`: launcher.
 - `core/`: computations, no window (`repo.py` imports the scripts of the repository).
-- `gui/`: `main_window.py` (tabs, log, data shared between the tabs), `widgets.py`, one `tab_*.py` per step.
+- `gui/`: `main_window.py` (tabs, log, data shared between the tabs), `widgets.py`, one `tab_*.py` per step,
+  `help_texts.py` (texts of the ? buttons).
+- `environment_linux.yml`, `environment_windows.yml`: conda environments.
 
 ## Later
 - Job runner and queue (several data sets, one GPU job at a time).

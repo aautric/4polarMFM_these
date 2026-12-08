@@ -100,5 +100,5 @@ def n_candidates(data_folder):
     csvs = list((Path(data_folder) / 'reconstruction').glob('*.csv'))
     if len(csvs) != 1:
         return None, csvs
-    with open(csvs[0]) as fh:
+    with open(csvs[0], encoding='utf-8', errors='replace') as fh:
         return sum(1 for _ in fh) - 1, csvs

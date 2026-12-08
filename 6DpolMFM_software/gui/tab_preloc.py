@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from PyQt5 import QtCore, QtWidgets
 from .main_window import Tab
-from .widgets import MplCanvas, PathEdit, Worker, error, message, spin
+from .widgets import MplCanvas, PathEdit, Worker, error, message, spin, HelpButton, with_help
 from core import preloc
 
 
@@ -29,36 +29,36 @@ class PrelocTab(Tab):
             w = spin(v, 0, 1e6, 0.5 if isinstance(v, float) else 1, 2 if isinstance(v, float) else 0)
             w.setToolTip(desc); form.addRow(k, w); self.param_widgets[k] = w
         g.addLayout(form)
-        b = QtWidgets.QPushButton('Default values'); b.clicked.connect(self.reset_parameters); g.addWidget(b)
+        b = QtWidgets.QPushButton('Default values'); b.clicked.connect(self.reset_parameters); g.addWidget(with_help(b, 'pre_defaults'))
         # thresholds
-        g = self.group('Thresholds of the new pre-loc (per anchor frame, linear in between)')
+        g = self.group('Thresholds of the new pre-loc')
         row = QtWidgets.QHBoxLayout(); row.addWidget(QtWidgets.QLabel('anchors'))
-        self.anchors_edit = QtWidgets.QLineEdit(' '.join(str(a) for a in d['ANCHORS'])); row.addWidget(self.anchors_edit)
+        self.anchors_edit = QtWidgets.QLineEdit(' '.join(str(a) for a in d['ANCHORS'])); row.addWidget(self.anchors_edit); row.addWidget(HelpButton('pre_anchors'))
         g.addLayout(row)
         self.table = QtWidgets.QTableWidget(0, 2); self.table.setHorizontalHeaderLabels(['frame', 'threshold'])
         self.table.horizontalHeader().setStretchLastSection(True); self.table.setMinimumHeight(140)
         g.addWidget(self.table)
         row = QtWidgets.QHBoxLayout()
-        b = QtWidgets.QPushButton('Suggest (K x noise)'); b.clicked.connect(self.suggest); row.addWidget(b)
+        b = QtWidgets.QPushButton('Suggest (K x noise)'); b.clicked.connect(self.suggest); row.addWidget(b); row.addWidget(HelpButton('pre_suggest'))
         b = QtWidgets.QPushButton('+ row'); b.clicked.connect(lambda: self.table.insertRow(self.table.rowCount())); row.addWidget(b)
-        b = QtWidgets.QPushButton('- row'); b.clicked.connect(lambda: self.table.removeRow(self.table.currentRow())); row.addWidget(b)
+        b = QtWidgets.QPushButton('- row'); b.clicked.connect(lambda: self.table.removeRow(self.table.currentRow())); row.addWidget(b); row.addWidget(HelpButton('pre_rows'))
         g.addLayout(row)
-        b = QtWidgets.QPushButton('Save the thresholds (preloc_sum_thresholds.txt)'); b.clicked.connect(self.save_thresholds)
-        g.addWidget(b)
+        b = QtWidgets.QPushButton('Save the thresholds'); b.clicked.connect(self.save_thresholds)
+        g.addWidget(with_help(b, 'pre_save'))
         # preview
         g = self.group('Preview of one frame (nothing written)')
         row = QtWidgets.QHBoxLayout(); row.addWidget(QtWidgets.QLabel('frame'))
         self.frame_spin = spin(1000, 0, 10_000_000); row.addWidget(self.frame_spin)
         row.addWidget(QtWidgets.QLabel('old vmin')); self.vmin_spin = spin(100., 0, 1e7, 10, 1); row.addWidget(self.vmin_spin)
         g.addLayout(row)
-        b = QtWidgets.QPushButton('Preview: new (green) and old (red) detections'); b.clicked.connect(self.preview); g.addWidget(b)
+        b = QtWidgets.QPushButton('Preview: new (green), old (red)'); b.clicked.connect(self.preview); g.addWidget(with_help(b, 'pre_preview'))
         g.addWidget(QtWidgets.QLabel('Old: without the mask of the fixed objects (made during the run); vmin is tuned\n'
                                      'automatically in the run (preloc_vmin.txt), the value here is for the preview.'))
         # run
         g = self.group('Run')
-        b = QtWidgets.QPushButton('Run the pre-localisation (old + new + combined)'); b.clicked.connect(self.run); g.addWidget(b)
+        b = QtWidgets.QPushButton('Run the pre-localisation'); b.clicked.connect(self.run); g.addWidget(with_help(b, 'pre_run'))
         self.run_label = QtWidgets.QLabel(''); self.run_label.setWordWrap(True); g.addWidget(self.run_label)
-        b = QtWidgets.QPushButton('Show the pre-localisations per frame'); b.clicked.connect(self.show_counts); g.addWidget(b)
+        b = QtWidgets.QPushButton('Show the pre-localisations per frame'); b.clicked.connect(self.show_counts); g.addWidget(with_help(b, 'pre_counts'))
         self.controls_layout.addStretch()
         self.canvas = MplCanvas(); self.display_layout.addWidget(self.canvas)
 

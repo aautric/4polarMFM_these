@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from PyQt5 import QtCore, QtGui, QtWidgets
 from .main_window import Tab
-from .widgets import PathEdit, Process, error, message, confirm
+from .widgets import PathEdit, Process, error, message, confirm, HelpButton, with_help
 from core import fit
 
 
@@ -21,17 +21,17 @@ class FitTab(Tab):
         self.info = QtWidgets.QLabel(''); self.info.setWordWrap(True); g.addWidget(self.info)
         self.session.raw_dir.connect(lambda p: self.raw_edit.setText(p) if p != self.raw_edit.text() else None)
         g = self.group('Options')
-        self.cnn_check = QtWidgets.QCheckBox('CNN start + per-PSF fit (SGD_jax_CNN.py, --cnn)'); self.cnn_check.setChecked(True)
-        self.cnn_check.toggled.connect(self.fill_table); g.addWidget(self.cnn_check)
-        self.pp_check = QtWidgets.QCheckBox('post-processing at the end (fit csv, --post-process)'); self.pp_check.setChecked(True)
-        g.addWidget(self.pp_check)
-        self.fig_check = QtWidgets.QCheckBox('save the figures of the script (png)'); g.addWidget(self.fig_check)
+        self.cnn_check = QtWidgets.QCheckBox('CNN start + per-PSF fit (SGD_jax_CNN.py)'); self.cnn_check.setChecked(True)
+        self.cnn_check.toggled.connect(self.fill_table); g.addWidget(with_help(self.cnn_check, 'fit_cnn'))
+        self.pp_check = QtWidgets.QCheckBox('fit csv at the end (post-processing)'); self.pp_check.setChecked(True)
+        g.addWidget(with_help(self.pp_check, 'fit_pp'))
+        self.fig_check = QtWidgets.QCheckBox('save the figures of the script (png)'); g.addWidget(with_help(self.fig_check, 'fit_figures'))
         g.addWidget(QtWidgets.QLabel('log file of the run:'))
         self.log_edit = PathEdit('save', 'Log (*.log)'); g.addWidget(self.log_edit)
         g = self.group('Run')
         row = QtWidgets.QHBoxLayout()
-        self.start_button = QtWidgets.QPushButton('Start the fit'); self.start_button.clicked.connect(self.start); row.addWidget(self.start_button)
-        b = QtWidgets.QPushButton('Stop'); b.clicked.connect(self.stop); row.addWidget(b)
+        self.start_button = QtWidgets.QPushButton('Start the fit'); self.start_button.clicked.connect(self.start); row.addWidget(self.start_button); row.addWidget(HelpButton('fit_start'))
+        b = QtWidgets.QPushButton('Stop'); b.clicked.connect(self.stop); row.addWidget(b); row.addWidget(HelpButton('fit_stop'))
         g.addLayout(row)
         self.progress = QtWidgets.QProgressBar(); g.addWidget(self.progress)
         self.status = QtWidgets.QLabel('not running'); self.status.setWordWrap(True); g.addWidget(self.status)
@@ -42,7 +42,7 @@ class FitTab(Tab):
                                        'literal or expression, no space). Recommended values of the last real-data runs '
                                        'are pre-filled (yellow).'))
         b = QtWidgets.QPushButton('Recommended values'); b.clicked.connect(self.fill_table); top.addWidget(b)
-        b = QtWidgets.QPushButton('Clear the changes'); b.clicked.connect(self.clear_changes); top.addWidget(b)
+        b = QtWidgets.QPushButton('Clear the changes'); b.clicked.connect(self.clear_changes); top.addWidget(b); top.addWidget(HelpButton('fit_table'))
         self.display_layout.addLayout(top)
         self.filter_edit = QtWidgets.QLineEdit(); self.filter_edit.setPlaceholderText('filter the names...')
         self.filter_edit.textChanged.connect(self.filter_rows); self.display_layout.addWidget(self.filter_edit)
@@ -108,6 +108,10 @@ class FitTab(Tab):
         raw = self.raw()
         if raw is None or not (raw / 'reconstruction').is_dir():
             error(self, 'Choose a RAW_DATA folder with reconstruction/.'); return
+        import importlib.util
+        if importlib.util.find_spec('jax') is None:
+            error(self, 'jax is not installed in this python environment: the fit runs only in the Linux / WSL '
+                        'environment with the GPU (environment_linux.yml). The other tabs work here.'); return
         n, csvs = fit.n_candidates(raw)
         if n is None:
             error(self, f'{len(csvs)} csv in reconstruction/: the fit needs exactly one pre-loc csv.'); return

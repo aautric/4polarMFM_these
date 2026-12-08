@@ -20,7 +20,7 @@ def load(csv):
 def config_lines(csv):
     """the config of the run copied on top of a fit csv (lines starting with #)"""
     out = []
-    with open(csv) as fh:
+    with open(csv, encoding='utf-8', errors='replace') as fh:
         for line in fh:
             if not line.startswith('#'):
                 break

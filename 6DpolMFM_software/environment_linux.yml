@@ -1,0 +1,28 @@
+# python environment of the 6DpolMFM software on Linux / WSL: all the tabs, including the fit (jax on the NVIDIA GPU,
+# CUDA 12 from pip; the CNN first guess runs on the CPU with torch).
+# versions of env_linux (umr168-LOCCOhero, 2026-12-08), where the software was tested.
+#   conda env create -f environment_linux.yml
+#   conda activate polmfm_software
+#   python 6DpolMFM_software/main.py        (from the root of the repository 4polarMFM_these)
+name: polmfm_software
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - numpy=1.26
+  - scipy=1.10
+  - matplotlib=3.7
+  - pandas=2.3
+  - seaborn=0.13
+  - tifffile=2025.5.10
+  - tqdm
+  - tk                        # tkinter: imported by the scripts of the repository
+  - pip
+  - pip:
+      - --extra-index-url https://download.pytorch.org/whl/cpu
+      - opencv-python==4.11.0.86
+      - PyQt5==5.15.11        # windows of the software
+      - jax[cuda12]==0.4.30   # fit (SGD_jax.py / SGD_jax_CNN.py)
+      - optax==0.2.5          # env_linux has 0.2.8, which declares jax >= 0.5.3; 0.2.5 goes with jax 0.4.30 (only adam used)
+      - zernike==0.0.33
+      - torch==2.5.1+cpu      # CNN first guess (cnn_first_guess.py); env_linux has a 2.12 nightly (CUDA 12.8)
