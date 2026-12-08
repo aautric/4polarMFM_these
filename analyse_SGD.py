@@ -666,7 +666,7 @@ ax[1,3].text(0, 0.95, f'{len(stdx)} molecules on > 1 frame\n\n{"":16s}{"pooled":
 plt.tight_layout()
 plt.show()
 #%% select new filter
-mask1 = (fit_quality<quality_thresh) & (z<1500) & (z>0) & (delta<150) &  (delta>50) & (N_photons>600) & (N_photons<10000)
+mask1 = (fit_quality<quality_thresh) & (z<1000) & (z>100) & (delta<150) &  (delta>50) & (N_photons>600) & (N_photons<10000)
 #%% select mask
 %matplotlib qt
 plt.rcParams['figure.figsize'] = [10,10]
@@ -693,7 +693,7 @@ plt.show()
 
 
 #%% SIZE OF THE SCATTER POINTS
-s = 0.01
+s = 0.1
 #%% plot of the localisations, white on black, no colour coding
 plt.rcParams.update({'font.size': 15})
 fig, ax = plt.subplots(figsize=(6, 6))
@@ -1035,8 +1035,8 @@ plt.show()
 # Run it after the correction doublons cell: the same molecule seen on several frames would look like local order.
 sys.path.append('/mnt/c/Users/Amaury/Documents/GitHub/bio_data_analysis')
 from analyse_SMOLM_noyau_simu_functions import orientation_planarity, local_planarity, cart2sph
-planarity_scales = [100., 300.]  # nm, radius of the neighbourhood
-min_neighbors = 10
+planarity_scales = [200.]  # nm, radius of the neighbourhood
+min_neighbors = 8
 block_xy, block_z = 1000., 250.  # nm, blocks of the second shuffle
 P_name = 'P'  # local measure shown: 'P2' = 1 - l3 (2/3 isotropic, 1 planar) or 'P' = 1 - l3/l1 (0 isotropic, 1 planar)
 P_index, P_floor = {'P': (0, 0.), 'P2': (1, 2/3)}[P_name] # output of local_planarity, value without order (isotropic)
@@ -1050,11 +1050,50 @@ P_low_percentile = 2
 # friends) are taken as one molecule: mean position, mean axis of their orientations (eigenvector of the largest
 # eigenvalue of their orientation tensor). Global P, local P and the shuffles are then computed on the molecules.
 # Two molecules closer than that are merged too (conservative). False: all the localisations (as before)
+# doublon_max_frames (user, 2026-12-04): only the pairs at most that many frames apart are merged (None: any frame, as
+# before). The chaining can still join a group longer than that (A-B and B-C each within the range, A-C not).
 excluding_doublons = True
 doublon_xy, doublon_z = 40., 70.  # nm (link_xy, link_z of the correction doublons cell)
+doublon_max_frames = 5  # frames, None = any frame
+# second_moments (user, 2026-12-04): False: T = <v v^T> of the dipole axes (as before). True: T = mean of the second
+# moment matrices M = <mu mu^T> of the localisations, which include the wobble: cone of full aperture delta around v,
+# M = gamma v v^T + (1 - gamma)/3 I, gamma = cos(delta/2)(1 + cos(delta/2))/2 (as in simu_PSF_polarMFM.py and
+# fisher_4pMFM.py; trace 1). Same eigenvectors as <gamma v v^T>: an axis counts less when its molecule wobbles more,
+# and the eigenvalues are pulled towards 1/3, so P and P2 are lower than with v v^T for the same axes (all the axes
+# in one plane with delta = 90 deg: P ~ 0.70, not 1). Merged doublons: mean of the M of their localisations.
+second_moments = False
+
+def second_moment_matrices(rho_deg, eta_deg, delta_deg):
+    r_, e_ = np.deg2rad(rho_deg), np.deg2rad(eta_deg)
+    v = np.column_stack((np.sin(e_)*np.cos(r_), np.sin(e_)*np.sin(r_), np.cos(e_)))
+    c = np.cos(np.deg2rad(delta_deg)/2)
+    gamma = c*(1 + c)/2
+    return gamma[:, None, None]*v[:, :, None]*v[:, None, :] + ((1 - gamma)/3)[:, None, None]*np.eye(3)
+
+def planarity_from_tensor(T):
+    # as orientation_planarity, from the 3 x 3 tensor: P, P2, normal, eigenvalues and eigenvectors (decreasing)
+    ev, evec = np.linalg.eigh(T)
+    ev, evec = ev[::-1], evec[:, ::-1]
+    return 1 - ev[2]/ev[0], (ev[0] + ev[1])/ev.sum(), evec[:, 2], ev, evec
+
+def local_planarity_M(x_, y_, z_, M, scale, min_neighbors):
+    # as local_planarity (neighbours within scale in 3D, the point included, at least min_neighbors), mean of M
+    from scipy.spatial import cKDTree
+    pts = np.column_stack((x_, y_, z_))
+    P_, P2_ = np.full(len(x_), np.nan), np.full(len(x_), np.nan)
+    for i, idx in enumerate(cKDTree(pts).query_ball_point(pts, r=scale, workers=-1)):
+        if len(idx) >= min_neighbors:
+            P_[i], P2_[i] = planarity_from_tensor(M[idx].mean(0))[:2]
+    return P_, P2_
 
 sel_p = mask & np.isfinite(x) & np.isfinite(rho) & np.isfinite(eta)
-xp, yp, zp, rhop, etap = x[sel_p], y[sel_p], z[sel_p], rho[sel_p] % 180, eta[sel_p]
+if second_moments:
+    sel_p &= np.isfinite(delta)
+xp, yp, zp, rhop, etap, fp = x[sel_p], y[sel_p], z[sel_p], rho[sel_p] % 180, eta[sel_p], frame[sel_p]
+if second_moments:
+    Mp = second_moment_matrices(rhop, etap, delta[sel_p])
+tensor_text = 'mean second moment matrix (with delta)' if second_moments else 'v v^T of the axes'
+frames_text = 'any frame' if doublon_max_frames is None else f'<= {doublon_max_frames:g} frames apart'
 n_loc = len(xp)
 if excluding_doublons:
     from scipy.spatial import cKDTree
@@ -1063,42 +1102,52 @@ if excluding_doublons:
     pairs = cKDTree(np.column_stack((xp, yp, zp*doublon_xy/doublon_z))).query_pairs(doublon_xy*np.sqrt(2), output_type='ndarray')
     pairs = pairs[(np.hypot(xp[pairs[:, 0]] - xp[pairs[:, 1]], yp[pairs[:, 0]] - yp[pairs[:, 1]]) < doublon_xy)
                   & (np.abs(zp[pairs[:, 0]] - zp[pairs[:, 1]]) < doublon_z)]
+    if doublon_max_frames is not None:
+        pairs = pairs[np.abs(fp[pairs[:, 0]] - fp[pairs[:, 1]]) <= doublon_max_frames]
     n_mol, mol = connected_components(coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n_loc, n_loc)), directed=False)
     size = np.bincount(mol)
     r_, e_ = np.deg2rad(rhop), np.deg2rad(etap)
     vec = np.column_stack((np.sin(e_)*np.cos(r_), np.sin(e_)*np.sin(r_), np.cos(e_)))
     T_mol = np.zeros((n_mol, 3, 3)); np.add.at(T_mol, mol, vec[:, :, None]*vec[:, None, :])
+    if second_moments:
+        M_mol = np.zeros((n_mol, 3, 3)); np.add.at(M_mol, mol, Mp); Mp = M_mol/size[:, None, None]
     axis_mol = np.linalg.eigh(T_mol)[1][:, :, -1]  # mean axis of each molecule
     axis_mol[axis_mol[:, 1] < 0] *= -1  # axial: y >= 0 -> rho in [0, 180], eta in [0, 180]
     rhop = np.rad2deg(np.arctan2(axis_mol[:, 1], axis_mol[:, 0])) % 180
     etap = np.rad2deg(np.arccos(np.clip(axis_mol[:, 2], -1, 1)))
     xp, yp, zp = (np.bincount(mol, weights=a)/size for a in (xp, yp, zp))
     print(f'excluding doublons: {n_loc} localisations -> {n_mol} molecules (< {doublon_xy:.0f} nm in xy and < {doublon_z:.0f} nm '
-          f'in z, any frame); localisations per molecule: mean {size.mean():.2f}, max {size.max()}, '
+          f'in z, {frames_text}); localisations per molecule: mean {size.mean():.2f}, max {size.max()}, '
           f'{np.sum(size[size > 1])/n_loc*100:.0f} % of the localisations in molecules of 2 or more, '
           f'{np.sum(size[size > 10])/n_loc*100:.1f} % in molecules of more than 10 (chaining?)')
-doublons_text = (f', {n_loc} localisations -> {len(xp)} molecules (doublons < {doublon_xy:.0f} nm in xy and < {doublon_z:.0f} nm in z merged)'
+doublons_text = (f', {n_loc} localisations -> {len(xp)} molecules (doublons < {doublon_xy:.0f} nm in xy and < {doublon_z:.0f} nm in z, {frames_text}, merged)'
                  if excluding_doublons else f', {n_loc} localisations (all)')
-P_g, P2_g, normal_g, ev_g, _ = orientation_planarity(rhop, etap, verbose=False)
+if second_moments:
+    P_g, P2_g, normal_g, ev_g, _ = planarity_from_tensor(Mp.mean(0))
+else:
+    P_g, P2_g, normal_g, ev_g, _ = orientation_planarity(rhop, etap, verbose=False)
 normal_eta, normal_rho = np.rad2deg(cart2sph(*normal_g))
-print(f'{len(xp)} points; global planarity P {P_g:.3f}, P2 {P2_g:.3f}, eigenvalues {np.round(ev_g, 3)}; '
+print(f'{len(xp)} points, T = {tensor_text}; global planarity P {P_g:.3f}, P2 {P2_g:.3f}, eigenvalues {np.round(ev_g, 3)}; '
       f'normal eta {normal_eta:.0f}, rho {normal_rho:.0f} deg')
 
 rng = np.random.default_rng(0)
 def shuffle_in_groups(groups):
-    # (rho, eta) pairs permuted among the localisations of each group
+    # permutation of the localisations within each group: (rho, eta) pairs, or M, moved together
     order = np.argsort(groups, kind='stable')
     perm = np.empty(len(groups), dtype=int)
     for g in np.split(order, np.flatnonzero(np.diff(groups[order])) + 1):
         perm[g] = rng.permutation(g)
-    return rhop[perm], etap[perm]
+    return perm
 block_id = np.unique(np.column_stack((xp//block_xy, yp//block_xy, zp//block_z)), axis=0, return_inverse=True)[1].ravel()
 
 P_local = {} # scale: (P_name of the data, shuffled in mask, shuffled in blocks)
 for scale in planarity_scales:
     P_local[scale] = []
-    for rho_, eta_ in [(rhop, etap), shuffle_in_groups(np.zeros(len(xp), dtype=int)), shuffle_in_groups(block_id)]:
-        P_local[scale].append(local_planarity(xp, yp, zp, eta_, rho_, scale=scale, min_neighbors=min_neighbors)[P_index])
+    for perm in [np.arange(len(xp)), shuffle_in_groups(np.zeros(len(xp), dtype=int)), shuffle_in_groups(block_id)]:
+        if second_moments:
+            P_local[scale].append(local_planarity_M(xp, yp, zp, Mp[perm], scale, min_neighbors)[P_index])
+        else:
+            P_local[scale].append(local_planarity(xp, yp, zp, etap[perm], rhop[perm], scale=scale, min_neighbors=min_neighbors)[P_index])
     Pd, Ps, Pb = P_local[scale]
     ok = np.isfinite(Pd)
     print(f'local {P_name}, {scale:.0f} nm{doublons_text}: {ok.sum()} points with >= {min_neighbors} neighbours, median {np.median(Pd[ok]):.3f}; '
@@ -1106,11 +1155,23 @@ for scale in planarity_scales:
           f'shuffled in blocks {np.median(Pb[ok]):.3f} (above its 95th percentile {np.mean(Pd[ok] > np.percentile(Pb[ok], 95)):.3f})')
 
 plt.rcParams.update({'font.size': 11})
-fig, ax = plt.subplots(len(planarity_scales), 2, figsize=(18, 10), squeeze=False)
+fig, ax = plt.subplots(len(planarity_scales), 3, figsize=(15, 5), squeeze=False)
+from scipy.spatial import cKDTree
+tree_p = cKDTree(np.column_stack((xp, yp, zp)))
+colorbars = []  # (density, local P) of each row
 for row, scale in enumerate(planarity_scales):
     Pd, Ps, Pb = P_local[scale]
     ok = np.isfinite(Pd)
+    # local density (user, 2026-12-04): number of points (localisations, or molecules if excluding_doublons) within
+    # scale nm in 3D, the point included (the neighbourhood of the local planarity), all the points shown
+    n_neigh = tree_p.query_ball_point(np.column_stack((xp, yp, zp)), r=scale, return_length=True)
     a = ax[row, 0]
+    a.set_facecolor('black')
+    sc = a.scatter(xp/1000, yp/1000, c=n_neigh, cmap='viridis', vmin=0, vmax=np.percentile(n_neigh, 99), s=s, rasterized=True)
+    a.set_aspect('equal')
+    cb_density = plt.colorbar(sc, ax=a, fraction=0.046, label=f'points within {scale:.0f} nm')
+    a.set(xlabel='x ($\\mu$m)', ylabel='y ($\\mu$m)', title=f'local density, {scale:.0f} nm (median {np.median(n_neigh):.0f}, >= {min_neighbors} needed)')
+    a = ax[row, 1]
     a.set_facecolor('black')
     P_centre, P_min = np.median(Pd[ok]), min(np.percentile(Pd[ok], P_low_percentile), np.median(Pd[ok]) - 0.01)
     # turbo resampled so that its middle (green) falls on the median: linear colour bar from P_min to 1
@@ -1120,15 +1181,108 @@ for row, scale in enumerate(planarity_scales):
     a.set_aspect('equal')
     cb = plt.colorbar(sc, ax=a, fraction=0.046, label=f'local {P_name}')
     cb.set_ticks(np.round([P_min, P_centre, 1.], 2))
+    colorbars.append((cb_density, cb))
     a.set(xlabel='x ($\\mu$m)', ylabel='y ($\\mu$m)', title=f'local planarity {P_name}, {scale:.0f} nm')
-    a = ax[row, 1]
+    a = ax[row, 2]
     bins_p = np.linspace(P_floor, 1, 51)
     for values, label, ls in [(Pd, 'data', '-'), (Ps, 'shuffled in mask', ':'), (Pb, 'shuffled in blocks', '--')]:
         a.hist(values[ok], bins=bins_p, density=True, histtype='step', ls=ls, lw=2, label=label)
     a.set(xlabel=f'local {P_name}', ylabel='density', title=f'{ok.sum()} points with >= {min_neighbors} neighbours')
     a.axvline(P_centre, color='gray', lw=0.8, label=f'median {P_centre:.2f} (green on the map)')
-    a.legend(fontsize=8, loc='best')
-fig.suptitle(f'{len(xp)} points, global P {P_g:.3f}, P2 {P2_g:.3f}, normal $\\eta$ {normal_eta:.0f}°, $\\rho$ {normal_rho:.0f}°\n{doublons_text[2:]}')
+    a.legend(fontsize=6, loc='best')
+fig.suptitle(f'{len(xp)} points, T = {tensor_text}, global P {P_g:.3f}, P2 {P2_g:.3f}, normal $\\eta$ {normal_eta:.0f}°, $\\rho$ {normal_rho:.0f}°\n{doublons_text[2:]}',
+             fontsize=mpl.font_manager.FontProperties(size=plt.rcParams['figure.titlesize']).get_size_in_points()/2)  # half the default
+for a in ax.flat:
+    a.title.set_fontsize(9)  # subplot titles (default 13.2 with font size 11)
+plt.tight_layout()
+# packed (user, 2026-12-04): with the equal aspect each map sits against its colour bar (right of its slot), so
+# tight_layout leaves empty space on the left of the maps. In each row the 3 panels (with their colour bars, labels and
+# titles) are moved left, map_gap (figure fraction) apart and map_gap from the left edge, and the histogram is widened
+# up to map_gap from the right edge
+map_gap = 0.01
+hist_width_factor = 0.5  # histogram width (user, 2026-12-04: half of the width up to the right edge, figure cut after it)
+fig.draw_without_rendering()
+W = fig.bbox.width
+right_end = 0.
+for row in range(len(planarity_scales)):
+    groups = [(ax[row, 0], colorbars[row][0].ax), (ax[row, 1], colorbars[row][1].ax), (ax[row, 2],)]
+    edges = [(min(a.get_tightbbox().x0 for a in g)/W, max(a.get_tightbbox().x1 for a in g)/W) for g in groups]
+    right = 0.
+    for g, (left_g, right_g) in zip(groups, edges):
+        shift = left_g - (right + map_gap)
+        for a in g:
+            p = a.get_position(original=True)
+            a.set_position([p.x0 - shift, p.y0, p.width, p.height])
+        right = right_g - shift
+    p = ax[row, 2].get_position(original=True)
+    hist_width = (p.width + 1 - map_gap - right)*hist_width_factor  # width up to the right edge, x hist_width_factor
+    ax[row, 2].set_position([p.x0, p.y0, hist_width, p.height])
+    right_end = max(right_end, right + hist_width - p.width)
+# figure cut map_gap after the histogram: same sizes in inches (the maps keep their aspect), narrower figure
+f = right_end + map_gap
+for a in fig.axes:
+    p = a.get_position(original=True)
+    a.set_position([p.x0/f, p.y0, p.width/f, p.height])
+fig.set_size_inches(fig.get_figwidth()*f, fig.get_figheight())
+plt.show()
+#%% local planarity: fixed radius vs k nearest neighbours, data vs fully shuffled (run the planarity cell first)
+# (user, 2026-12-04) Uses the points of the planarity cell (xp, yp, zp, rhop, etap: molecules if excluding_doublons),
+# its tensor (second_moments: M with delta, else v v^T), P_name, min_neighbors and rng.
+# Left column: local P within map_scale nm in 3D, as in the planarity cell: the number of neighbours n follows the
+# density, and P of few vectors is biased up (finite sample), so the density alone changes P.
+# Right column: local P of the k_neighbors nearest points (the point included): the same number of vectors everywhere,
+# so the same bias everywhere; the density only changes the size of the neighbourhood (median radius in the title).
+# Bottom row: the same 2 maps after one shuffle of the orientations ((rho, eta), or M, moved together) among all the
+# points: no orientational order, same positions and densities. Each column has one colour scale for data and shuffled
+# (turbo, green at the median of the data map, as in the planarity cell).
+map_scale = planarity_scales[0]  # nm, radius of the left column
+k_neighbors = 15  # points per neighbourhood of the right column (the point included)
+
+def local_planarity_knn(x_, y_, z_, T, k, chunk=20000):
+    # P and P2 of the mean tensor of the k nearest points; also the distance to the k-th one (nm)
+    from scipy.spatial import cKDTree
+    pts = np.column_stack((x_, y_, z_))
+    dist, idx = cKDTree(pts).query(pts, k=k, workers=-1)
+    P_, P2_ = np.empty(len(pts)), np.empty(len(pts))
+    for i0 in range(0, len(pts), chunk):
+        ev = np.linalg.eigvalsh(T[idx[i0:i0 + chunk]].mean(1))  # increasing
+        P_[i0:i0 + chunk] = 1 - ev[:, 0]/ev[:, 2]
+        P2_[i0:i0 + chunk] = (ev[:, 2] + ev[:, 1])/ev.sum(1)
+    return P_, P2_, dist[:, -1]
+
+# tensors of the points: M (with delta), or v v^T (= M with delta 0)
+T_p = Mp if second_moments else second_moment_matrices(rhop, etap, np.zeros(len(rhop)))
+perm_full = rng.permutation(len(xp))
+P_rad = local_planarity_M(xp, yp, zp, T_p, map_scale, min_neighbors)[P_index]
+P_rad_sh = local_planarity_M(xp, yp, zp, T_p[perm_full], map_scale, min_neighbors)[P_index]
+knn = local_planarity_knn(xp, yp, zp, T_p, k_neighbors)
+P_knn, r_knn = knn[P_index], knn[2]
+P_knn_sh = local_planarity_knn(xp, yp, zp, T_p[perm_full], k_neighbors)[P_index]
+columns = [(P_rad, P_rad_sh, f'within {map_scale:.0f} nm (>= {min_neighbors} points)'),
+           (P_knn, P_knn_sh, f'{k_neighbors} nearest (median radius {np.median(r_knn):.0f} nm)')]
+for P_dat, P_sh, name in columns:
+    ok_ = np.isfinite(P_dat)
+    print(f'local {P_name} {name}: data median {np.median(P_dat[ok_]):.3f}, shuffled {np.median(P_sh[ok_]):.3f}; '
+          f'data above the 95th percentile of the shuffled {np.mean(P_dat[ok_] > np.percentile(P_sh[ok_], 95)):.3f} (0.05 without order)')
+
+plt.rcParams.update({'font.size': 11})
+fig, ax = plt.subplots(2, 2, figsize=(10, 9), squeeze=False)
+for col, (P_dat, P_sh, name) in enumerate(columns):
+    ok_ = np.isfinite(P_dat)
+    P_centre, P_min = np.median(P_dat[ok_]), min(np.percentile(P_dat[ok_], P_low_percentile), np.median(P_dat[ok_]) - 0.01)
+    P_axis = np.linspace(P_min, 1., 256)
+    P_cmap = mcolors.ListedColormap(plt.get_cmap('turbo')(np.interp(P_axis, [P_min, P_centre, 1.], [0., 0.5, 1.])))
+    for row, (vals, what) in enumerate([(P_dat, 'data'), (P_sh, 'fully shuffled')]):
+        a = ax[row, col]
+        a.set_facecolor('black')
+        sc = a.scatter(xp[ok_]/1000, yp[ok_]/1000, c=vals[ok_], cmap=P_cmap, vmin=P_min, vmax=1., s=s, rasterized=True)
+        a.set_aspect('equal')
+        cb = plt.colorbar(sc, ax=a, fraction=0.046, label=f'local {P_name}')
+        cb.set_ticks(np.round([P_min, P_centre, 1.], 2))
+        a.set(xlabel='x ($\\mu$m)', ylabel='y ($\\mu$m)')
+        a.set_title(f'{what}, {name}, median {np.median(vals[ok_]):.3f}', fontsize=9)
+fig.suptitle(f'{len(xp)} points, T = {tensor_text}\n{doublons_text[2:]}',
+             fontsize=mpl.font_manager.FontProperties(size=plt.rcParams['figure.titlesize']).get_size_in_points()/2)
 plt.tight_layout()
 plt.show()
 #%% bead fit
@@ -2267,6 +2421,115 @@ def update_eta_yz_window(centre):
 
 eta_yz_slider.on_changed(update_eta_yz_window)
 update_eta_yz_window(eta_yz_slider.val)
+plt.show()
+
+#%% density of points along an axis defined by hand, interactive window of 30 degrees in eta
+# (Claude, 2026-12-04, user) First figure: xy map of mask (coloured by eta), click 2 points to define the axis
+# (a 3rd click starts a new axis). Second figure (opened at the 2nd click, updated at each new axis): density of points
+# (localisations per um, bins of axis_bin) vs the position along the axis (projection of the points of mask on the
+# line, 0 at the first click): top, all the points of mask; bottom, the points in the eta window of the slider, in the
+# colour of the window centre; right, the polar histogram of eta. mask_eta_axis keeps the points of mask inside the
+# window, axis_pos (um) the position of every point.
+%matplotlib qt
+eta_window = 30 # width of the window in degrees (30, user 2026-12-04)
+axis_bin = 0.05 # um, bin of the density along the axis
+eta_cmap = mcolors.ListedColormap(sns.color_palette("hls", 256)) # same colormap as the plot eta cell
+plt.rcParams.update({'font.size': 15})
+
+def in_eta_window(eta_values, centre):
+    # eta is defined modulo 180 degrees, a window around 0 also takes the points around 180
+    return np.abs((eta_values - centre + 90) % 180 - 90) <= eta_window/2
+
+# first figure: define the axis
+fig_axis, ax_axis = plt.subplots(figsize=(8, 8))
+ax_axis.set_facecolor('black')
+ax_axis.scatter(x[mask]/1000, y[mask]/1000, c=eta[mask]/180, cmap=eta_cmap, vmin=30/180, vmax=150/180, s=s, rasterized=True)
+ax_axis.set_aspect('equal')
+ax_axis.set_xlabel('x ($\\mu$m)')
+ax_axis.set_ylabel('y ($\\mu$m)')
+ax_axis.set_title('click 2 points to define the axis')
+axis_clicks = []
+axis_artists = []
+fig_z_axis = None
+
+def plot_density_along_axis(p0, p1):
+    # second figure: density of points vs the position along the axis p0 -> p1 (um), with the eta window
+    global fig_z_axis, axis_pos, eta_axis_slider
+    u = (p1 - p0) / np.linalg.norm(p1 - p0)
+    axis_pos = (x/1000 - p0[0])*u[0] + (y/1000 - p0[1])*u[1] # um, for all the points (mask applied below)
+    if fig_z_axis is None or not plt.fignum_exists(fig_z_axis.number):
+        fig_z_axis = plt.figure(figsize=(16, 6))
+    fig_z_axis.clf()
+    gs = fig_z_axis.add_gridspec(2, 2, width_ratios=[1.6, 1], hspace=0.35, wspace=0.3)
+    ax_all = fig_z_axis.add_subplot(gs[0, 0])
+    ax0 = fig_z_axis.add_subplot(gs[1, 0], sharex=ax_all)
+    ax1 = fig_z_axis.add_subplot(gs[:, 1], projection='polar')
+    fig_z_axis.subplots_adjust(bottom=0.2)
+    ax_slider = fig_z_axis.add_axes([0.2, 0.05, 0.6, 0.04])
+    # density along the axis: same bins for all the points of mask (top) and the ones of the eta window (bottom)
+    pos_edges = np.arange(np.floor(np.min(axis_pos[mask])/axis_bin)*axis_bin, np.max(axis_pos[mask]) + axis_bin, axis_bin)
+    pos_centers = (pos_edges[:-1] + pos_edges[1:]) / 2
+    dens_all, _ = np.histogram(axis_pos[mask], bins=pos_edges)
+    ax_all.fill_between(pos_centers, dens_all/axis_bin, step='mid', color='0.6')
+    ax_all.set_ylim(0, max(1, dens_all.max()/axis_bin)*1.1)
+    ax_all.set_ylabel('all (loc./$\\mu$m)')
+    ax_all.set_title(f'{np.sum(mask)} points of mask, bins of {axis_bin*1000:.0f} nm')
+    ax_all.tick_params(labelbottom=False)
+    dens_line = ax0.fill_between(pos_centers, np.zeros(len(pos_centers)), step='mid')
+    ax0.set_xlim(pos_edges[0], pos_edges[-1])
+    ax0.set_xlabel(f'position along the axis ($\\mu$m), length {np.linalg.norm(p1 - p0):.2f} $\\mu$m between the clicks')
+    ax0.set_ylabel('$\\eta$ window (loc./$\\mu$m)')
+    # half circle polar histogram of eta
+    eta_rad = np.deg2rad(eta[mask])
+    counts, edges = np.histogram(eta_rad, bins=np.linspace(0, np.pi, 37))
+    centers = (edges[:-1] + edges[1:]) / 2
+    bars = ax1.bar(centers, counts, width=edges[1]-edges[0], bottom=0, color=eta_cmap(centers / np.pi), edgecolor='none') # as in the plot eta cell
+    ax1.set_thetamin(0)
+    ax1.set_thetamax(180)
+    ax1.set_theta_zero_location('N') # 0 on top
+    ax1.set_theta_direction(-1) # clockwise, 90 on the right
+    ax1.set_xticks(np.deg2rad([0, 30, 60, 90, 120, 150, 180]))
+    ax1.set_xticklabels(['0°', '30°', '60°', '90°', '120°', '150°', '180°'])
+    ax1.set_ylabel('Count', labelpad=30)
+    eta_axis_slider = Slider(ax_slider, r'$\eta$ centre (°)', 0, 180, valinit=90, valstep=1)
+
+    def update_eta_axis_window(centre):
+        global mask_eta_axis
+        nonlocal dens_line
+        mask_eta_axis = mask & in_eta_window(eta, centre)
+        dens, _ = np.histogram(axis_pos[mask_eta_axis], bins=pos_edges)
+        dens_line.remove() # fill_between cannot be updated in place: redrawn in the colour of the window centre
+        dens_line = ax0.fill_between(pos_centers, dens/axis_bin, step='mid', color=eta_cmap((centre % 180)/180))
+        ax0.set_ylim(0, max(1, dens.max()/axis_bin)*1.1)
+        # the bars outside the window are faded
+        for bar, c in zip(bars, np.rad2deg(centers)):
+            bar.set_alpha(0.9 if in_eta_window(c, centre) else 0.15)
+        ax0.set_title(f'$\\eta$ in [{centre-eta_window/2:.0f}°, {centre+eta_window/2:.0f}°]: {np.sum(mask_eta_axis)} points')
+        fig_z_axis.canvas.draw_idle()
+
+    eta_axis_slider.on_changed(update_eta_axis_window)
+    update_eta_axis_window(eta_axis_slider.val)
+    fig_z_axis.show()
+
+def on_click_axis(event):
+    toolbar = getattr(fig_axis.canvas, 'toolbar', None)
+    if event.inaxes is not ax_axis or event.button != 1 or (toolbar is not None and toolbar.mode): # no click while zooming / panning
+        return
+    if len(axis_clicks) == 2: # new axis: the previous one is removed
+        axis_clicks.clear()
+        for a_ in axis_artists:
+            a_.remove()
+        axis_artists.clear()
+    axis_clicks.append(np.array([event.xdata, event.ydata]))
+    axis_artists.append(ax_axis.plot(*axis_clicks[-1], 'wo', ms=8)[0])
+    if len(axis_clicks) == 2:
+        p0, p1 = axis_clicks
+        axis_artists.append(ax_axis.annotate('', xy=p1, xytext=p0, arrowprops=dict(arrowstyle='->', color='white', lw=2)))
+        ax_axis.set_title('axis defined (click again for a new one)')
+        plot_density_along_axis(p0, p1)
+    fig_axis.canvas.draw_idle()
+
+fig_axis.canvas.mpl_connect('button_press_event', on_click_axis)
 plt.show()
 
 
